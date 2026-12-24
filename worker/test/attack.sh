@@ -6,7 +6,7 @@
 # Live (after deploy):
 #   MODE=live BASE=https://date-night.<subdomain>.workers.dev ORIGIN=https://siddharth8232.github.io \
 #     OWNER="$(cat ~/.dnp-owner-key)" bash worker/test/attack.sh
-# Local gives 57 checks, live 36: the lockouts and the flood run locally only. Live, the rate limiter
+# Local gives 70 checks, live 37: the lockouts and the flood run locally only. Live, the rate limiter
 # answers about one request at a time, so a flood just times out (and would block your own IP).
 # Each live run uses 2 of the 5 wrong owner keys an IP gets per hour, so run it live at most twice an hour.
 #
@@ -47,7 +47,7 @@ check() { # check NAME WANT GOT
   fi
 }
 
-field() { python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$TMP/body" "$1"; }
+field() { python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$TMP/body" "$@"; }
 rid() { python3 -I -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(16)).decode().rstrip("="))'; }
 
 # PLAN_BODY still sends the old "theme" field: the server must ignore it.
@@ -119,6 +119,9 @@ fi
 check "owner reads the login's state → 200" 200 "$(call GET /api/admin/codex '' "Owner $OWNER")"
 check "…which never holds a token" True "$(field 'sorted(d) == ["expiresAt", "lastError", "lastRefreshAt", "loaded"] and "attack" not in json.dumps(d)')"
 
+echo "== night"
+check "night tap with no session → 401" 401 "$(call POST "/api/plans/$PLAN/night" '{"type":"start"}')"
+
 echo "== login"
 if [ "$MODE" = live ]; then
   check "fake Turnstile token → 400" 400 "$(call POST "/api/plans/$PLAN/login" '{"phone":"2025550111","turnstileToken":"XXXX.DUMMY.TOKEN.XXXX"}')"
@@ -149,6 +152,33 @@ if [ "$MODE" != live ]; then
   check "host approves → 200" 200 "$(call POST "/api/plans/$PLAN/actions" "$APPROVE" "Bearer $HOST")"
   check "approving it again → 409" 409 "$(call POST "/api/plans/$PLAN/actions" "$APPROVE" "Bearer $HOST")"
   check "guest deletes the plan → 403" 403 "$(call DELETE "/api/plans/$PLAN" '' "Bearer $GUEST")"
+
+  echo "== night (local: it needs the guest's session)"
+  PROPOSE='{"type":"propose","target":"new","kind":"add","data":{"time":"21:00","name":"Bookshop","rate":true}}'
+  call POST "/api/plans/$PLAN/actions" "$PROPOSE" "Bearer $HOST" > /dev/null
+  call GET "/api/plans/$PLAN" '' "Bearer $GUEST" > /dev/null
+  SID=$(field '[s for s in d["plan"]["stops"] if s["pending"]][0]["id"]')
+  PID=$(field '[s for s in d["plan"]["stops"] if s["pending"]][0]["pending"]["id"]')
+  APPROVE="{\"type\":\"approve\",\"proposalId\":\"$PID\"}"
+  call POST "/api/plans/$PLAN/actions" "$APPROVE" "Bearer $GUEST" > /dev/null
+  check "guest starts the night → 200" 200 "$(call POST "/api/plans/$PLAN/night" '{"type":"start"}' "Bearer $GUEST")"
+  check "starting it again → 409" 409 "$(call POST "/api/plans/$PLAN/night" '{"type":"start"}' "Bearer $HOST")"
+  TAP="{\"type\":\"late\",\"stopId\":\"$SID\",\"minutes\":15}"
+  check "late by 15 min → 400" 400 "$(call POST "/api/plans/$PLAN/night" "$TAP" "Bearer $GUEST")"
+  TAP="{\"type\":\"done\",\"stopId\":\"$SID\"}"
+  check "host marks Bookshop done → 200" 200 "$(call POST "/api/plans/$PLAN/night" "$TAP" "Bearer $HOST")"
+  check "…and again → 409" 409 "$(call POST "/api/plans/$PLAN/night" "$TAP" "Bearer $GUEST")"
+  TAP="{\"type\":\"rate\",\"stopId\":\"$SID\",\"score\":6}"
+  check "a score of 6 → 400" 400 "$(call POST "/api/plans/$PLAN/night" "$TAP" "Bearer $HOST")"
+  TAP="{\"type\":\"rate\",\"stopId\":\"$SID\",\"score\":4}"
+  check "host scores it 4 → 200" 200 "$(call POST "/api/plans/$PLAN/night" "$TAP" "Bearer $HOST")"
+  call GET "/api/plans/$PLAN" '' "Bearer $GUEST" > /dev/null
+  check "…the guest's view has no host scores before the end" False "$(field '"host" in d["plan"]["night"]["scores"]')"
+  check "…only that the host scored it" True "$(field 'd["plan"]["night"]["othersRated"] == [sys.argv[3]]' "$SID")"
+  check "guest ends the night → 200" 200 "$(call POST "/api/plans/$PLAN/night" '{"type":"end"}' "Bearer $GUEST")"
+  check "a score after the end → 409" 409 "$(call POST "/api/plans/$PLAN/night" "$TAP" "Bearer $HOST")"
+  call GET "/api/plans/$PLAN" '' "Bearer $GUEST" > /dev/null
+  check "…after the end, the guest sees the host's score" 4 "$(field 'd["plan"]["night"]["scores"]["host"][sys.argv[3]]' "$SID")"
 
   echo "== lockout"
   LOGIN=$(printf '{"phone":"2025550100","key":"%s","turnstileToken":"XXXX.DUMMY.TOKEN.XXXX"}' "$GUESTKEY")

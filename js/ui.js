@@ -21,7 +21,9 @@ export function show(id) {
   for (const s of SCREENS) $(s).hidden = s !== id;
   const full = id === "ask" || id === "login";
   document.body.classList.toggle("dim", !full);
-  $("foot").hidden = full; // hidden until the first screen, so it never flashes at the top
+  // The signature (Plan 5 spec §3): hidden until the first screen, so it never flashes at the top, and off
+  // her moments: the ask, sign-in and the night (the finale's end credits sign it instead).
+  $("foot").hidden = full || id === "night";
   $("chat").hidden = id !== "plan" && id !== "night"; // the chat sheet peeks under the plan and the night
   if ($("chat").hidden) {
     $("chat").classList.remove("open");

@@ -1,4 +1,5 @@
 // Pure helpers for the page: no DOM, no fetch, no storage. Tested by worker/test/page.test.js.
+import { entryOf, nightStops } from "../worker/src/night.js";
 import { sortStops } from "../worker/src/rules.js";
 
 // "#p=<plan id>&k=<key>&to=<name>&from=<name>&h=1" → { planId, key, to, from, host, bad }. Ids and keys
@@ -54,6 +55,66 @@ export function mapsLink(stop) {
   if (hostOf(stop.mapsUrl)) return stop.mapsUrl;
   const q = [stop.name, stop.address].filter(Boolean).join(", ");
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+}
+
+// Walking directions in Google Maps from one stop to the next (spec §9). A place is its name and address.
+const place = (s) => [s.name, s.address].filter(Boolean).join(", ");
+export function walkLink(from, to) {
+  return `https://www.google.com/maps/dir/?${new URLSearchParams({ api: "1", origin: place(from), destination: place(to), travelmode: "walking" })}`;
+}
+
+// The whole route in Google Maps: first stop to last, the ones between as waypoints. "" with under two.
+// ponytail: phone browsers take only 3 waypoints, so a night of 6+ stops drops some; split the route if that bites
+export function routeLink(stops) {
+  if (stops.length < 2) return "";
+  const q = { api: "1", origin: place(stops[0]), destination: place(stops.at(-1)), travelmode: "walking" };
+  if (stops.length > 2) q.waypoints = stops.slice(1, -1).map(place).join("|");
+  return `https://www.google.com/maps/dir/?${new URLSearchParams(q)}`;
+}
+
+// A floating local time for calendars, "20270109T190000". Before 05:00 is the next morning.
+function stamp(date, time, addMinutes = 0) {
+  const [y, mo, d] = date.split("-").map(Number);
+  const [h, m] = time.split(":").map(Number);
+  return new Date(Date.UTC(y, mo - 1, d + (h < 5 ? 1 : 0), h, m + addMinutes)).toISOString().slice(0, 19).replace(/[-:]/g, "");
+}
+const when = (plan, stops) => [stamp(plan.details.date, stops[0].time), stamp(plan.details.date, stops.at(-1).time, 90)];
+const agenda = (stops) => stops.map((s) => `${fmtTime(s.time)} ${place(s)}`).join("\n");
+
+// Google Calendar's ready event (spec §9): the first stop to the last + 90 min. "" with no agreed stop.
+export function calendarLink(plan) {
+  const stops = nightStops(plan);
+  if (!stops.length) return "";
+  const [start, end] = when(plan, stops);
+  const q = { action: "TEMPLATE", text: plan.details.title, dates: `${start}/${end}`, location: place(stops[0]), details: agenda(stops) };
+  return `https://calendar.google.com/calendar/render?${new URLSearchParams(q)}`;
+}
+
+// The same event as an .ics file for iPhone. Text is escaped as RFC 5545 asks, so a name can't add a field.
+// ponytail: lines aren't folded at 75 octets; calendars read long lines, fold them if one doesn't.
+const icsText = (v) => String(v).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n|\r/g, "\\n");
+export function icsFile(plan, now) {
+  const stops = nightStops(plan);
+  const [start, end] = when(plan, stops);
+  return [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Date Night Planner//EN", "BEGIN:VEVENT",
+    `UID:${plan.id}@date-night-planner`,
+    `DTSTAMP:${new Date(now).toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`,
+    `DTSTART:${start}`, `DTEND:${end}`,
+    `SUMMARY:${icsText(plan.details.title)}`,
+    `LOCATION:${icsText(place(stops[0]))}`,
+    `DESCRIPTION:${icsText(agenda(stops))}`,
+    "END:VEVENT", "END:VCALENDAR", "",
+  ].join("\r\n");
+}
+
+// 📍 On my way (spec §9): WhatsApp to the other person, ready to share a live location.
+export const waLink = (phone) => `https://wa.me/${phone}?text=${encodeURIComponent("On my way, sharing my live location 📍")}`;
+
+// Is it the plan's date on this phone? On my way shows in the plan header on the day.
+export function onDate(date, now) {
+  const d = new Date(now);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` === date;
 }
 
 export const STOP_FIELDS = [
@@ -167,25 +228,19 @@ export function unread(messages, seenId, me) {
   return messages.slice(from).some((m) => m.by !== me);
 }
 
-// The night is built from agreed stops only, in time order (before 05:00 counts as after midnight).
-export function nightStops(plan) {
-  const minutes = (t) => {
-    const [h, m] = t.split(":").map(Number);
-    return (h < 5 ? h + 24 : h) * 60 + m;
-  };
-  return plan.stops
-    .filter((s) => s.agreed)
-    .map((s) => ({ id: s.id, ...s.agreed }))
-    .sort((a, b) => minutes(a.time) - minutes(b.time));
-}
-
-// The finale: rated stops that got a score, best first, and the winner (several on a tie).
-export function results(stops, scores) {
+// The finale (Plan 5 spec §3): each rated stop that got a score, with both people's (0 = none), best
+// total first, and the stop you both loved most: every stop tied for the best total.
+export function finale(stops, night, me) {
+  const other = me === "host" ? "guest" : "host";
+  const { scores } = night;
   const rated = stops
-    .filter((s) => s.rate && scores[s.id])
-    .map((s) => ({ name: s.name, n: scores[s.id] }))
-    .sort((a, b) => b.n - a.n);
-  return { rated, winners: rated.length ? rated.filter((r) => r.n === rated[0].n) : [] };
+    // Undo keeps scores, so only stops that are done count: a scored stop that was undone and skipped can't win.
+    .filter((s) => s.rate && entryOf(night, s.id).status === "done")
+    .map((s) => ({ name: s.name, mine: scores[me]?.[s.id] || 0, theirs: scores[other]?.[s.id] || 0 }))
+    .map((r) => ({ ...r, total: r.mine + r.theirs }))
+    .filter((r) => r.total)
+    .sort((a, b) => b.total - a.total);
+  return { rated, winners: rated.filter((r) => r.total === rated[0].total) };
 }
 
 const FIELD_TEXT = {
@@ -196,6 +251,7 @@ const FIELD_TEXT = {
   notes: "Up to 4 lines, 300 characters each",
   owner: "Only this site's owner can create plans. Fork the repo to run your own.",
   text: "A message can be up to 1,000 characters",
+  mapsShareUrl: "Paste a Google Maps share link (https://maps.app.goo.gl/…)",
 };
 export const fieldText = (field) => FIELD_TEXT[field] || "Check this";
 

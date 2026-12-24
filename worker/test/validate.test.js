@@ -117,3 +117,18 @@ test("codexLogin keeps the three token fields, from a body or a codex auth.json"
   assert.throws(() => v.codexLogin({ ...tokens, access_token: "x".repeat(8001) }), { field: "access_token" });
   assert.throws(() => v.codexLogin({}), { field: "access_token" });
 });
+
+test("night: the known taps, each with only its own checked fields", () => {
+  assert.deepEqual(v.night({ type: "start", stopId: "s1", by: "host" }), { type: "start" });
+  assert.deepEqual(v.night({ type: "done", stopId: "s1", score: 5 }), { type: "done", stopId: "s1" });
+  assert.deepEqual(v.night({ type: "late", stopId: "s1", minutes: 20 }), { type: "late", stopId: "s1", minutes: 20 });
+  assert.deepEqual(v.night({ type: "rate", stopId: "s1", score: 5 }), { type: "rate", stopId: "s1", score: 5 });
+  for (const type of ["skip", "undo"]) assert.deepEqual(v.night({ type, stopId: "s1" }), { type, stopId: "s1" });
+  for (const type of ["end", "reset"]) assert.deepEqual(v.night({ type }), { type });
+  assert.throws(() => v.night({ type: "approve" }), { field: "type" });
+  assert.throws(() => v.night(null), { field: "type" });
+  assert.throws(() => v.night({ type: "done" }), { field: "stopId" });
+  assert.throws(() => v.night({ type: "done", stopId: "a b" }), { field: "stopId" });
+  for (const minutes of [15, 0, "20", 20.5]) assert.throws(() => v.night({ type: "late", stopId: "s1", minutes }), { field: "minutes" });
+  for (const score of [0, 6, 2.5, "4"]) assert.throws(() => v.night({ type: "rate", stopId: "s1", score }), { field: "score" });
+});

@@ -241,13 +241,15 @@ cross-site request forgery doesn't apply.
 | `POST /api/plans/:id/me` | session | `{mapsShareUrl}` → `{version}` (a personal setting, no approval) |
 | `POST /api/plans/:id/messages` | session | `{text, ask: boolean}` → `{version}` (`ask` = the ✨ button or text starting with `@Catalyst`) |
 | `POST /api/plans/:id/catalyst` | session | `{pauseMinutes: 60}` or `{pauseMinutes: 0}` (resume) → `{version}` |
+| `POST /api/plans/:id/night` | session | `{type, stopId?, minutes?, score?}` → `{version}` · `400` · `409` (Plan 5 spec §2) |
 | `DELETE /api/plans/:id` | host session or owner | Wipes the PlanDO storage → `204` |
 | `PUT /api/admin/codex` | owner | `{access_token, refresh_token, account_id}` → `204` |
 | `GET /api/admin/codex` | owner | `{loaded, expiresAt, lastRefreshAt, lastError}`. Never token values. |
 
 The plan returned to members includes both phone numbers, which the WhatsApp link needs.
 
-`/messages` is built (Plan 3); `/catalyst` and `/api/admin/codex` are built (Plan 4, see §8 "As built").
+`/messages` is built (Plan 3); `/catalyst` and `/api/admin/codex` are built (Plan 4, see §8 "As built");
+`/night` is built (Plan 5).
 
 **Error bodies.** Every error is JSON:
 

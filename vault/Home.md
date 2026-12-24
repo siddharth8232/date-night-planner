@@ -29,13 +29,17 @@ Notes for building, running and fixing the date planner. Repo: `siddharth8232/da
   proposals needing both of you, and the Ask in ChatGPT link. `npm test` gives 111/111,
   `npm run e2e` 34/34 and `attack.sh` 57/57. Next: the owner loads the Codex login on the live
   Worker (Plan 4 Task 5), then Plan 5 (On my way, links, README).
+- **Plan 5, the shared night, built locally:** Done / Late / Skip on both phones, private scores
+  revealed at the finale, Catalyst's suggestions after Late or Skip, the signature footer and end
+  credits, the route and calendar links, On my way, and the v2 README. `npm test` gives 132/132,
+  `npm run e2e` 37/37 and `attack.sh` 70/70. Next: the owner's steps (Plan 5 Task 6).
 
 ## 30-second model
 Two people (host and guest) plan one date together on a static page. Every change is a proposal the
 others approve. An AI member, **✨ Catalyst**, reads the shared chat and proposes changes too, which
 need a yes from both. The plan lives in a Cloudflare Worker (one Durable Object per plan). The AI runs
-on the owner's $20 ChatGPT/Codex login. On the night, the page becomes v1's step-by-step evening,
-with "Scenes from an Italian Restaurant" playing.
+on the owner's $20 ChatGPT/Codex login. On the night, both phones track the same evening (Done, Late,
+Skip), with "Scenes from an Italian Restaurant" playing, and the finale reveals both people's scores.
 
 ## Map of content
 - **Start here:** [[Project Overview]] · [[Setup and Run]]

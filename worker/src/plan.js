@@ -4,9 +4,10 @@ import { addMessage } from "./messages.js";
 import { samePhone } from "./phone.js";
 import { lockedFor, recentFailures } from "./lockout.js";
 import { randomId, sameKey } from "./session.js";
-import { BUSY_MS, DELAY_MS, INSTRUCTIONS, SAY, admit, buildInput, parseReply, unverified } from "./catalyst.js";
+import { BUSY_MS, DELAY_MS, INSTRUCTIONS, SAY, admit, buildInput, nightCue, parseReply, unverified } from "./catalyst.js";
 import { askCodex, codexConfig } from "./codex.js";
 import { keeperOf } from "./keeper.js";
+import { applyNight, nightFor } from "./night.js";
 
 // One object per plan (spec §2, §4). Each method only awaits storage, so Cloudflare runs it as one
 // uninterrupted step: two people saving at once can't interleave.
@@ -43,6 +44,7 @@ export class PlanDO extends DurableObject {
     if (!plan) return { status: 404 };
     if (since === plan.version) return { status: 204 };
     const { logins, keys, ...shared } = plan;
+    shared.night = nightFor(plan.night, role); // before the end, never the other person's scores
     return { version: plan.version, plan: shared, me: role };
   }
 
@@ -54,6 +56,20 @@ export class PlanDO extends DurableObject {
     r.plan.version += 1;
     await this.save(r.plan);
     await this.wake(r.plan, now);
+    return { version: r.plan.version };
+  }
+
+  // A tap on the night (Plan 5 spec §2). Late and Skip wake Catalyst with the reason; the rest don't.
+  async night(role, action, now) {
+    const plan = await this.load();
+    if (!plan) return { status: 404 };
+    const r = applyNight(plan, role, action, now);
+    if (r.error) return r.error;
+    r.plan.version += 1;
+    const cue = nightCue(r.plan, role, action);
+    if (cue) r.plan.catalyst.cue = cue; // a later cue before the check runs replaces it
+    await this.save(r.plan);
+    if (cue) await this.wake(r.plan, now);
     return { version: r.plan.version };
   }
 
@@ -93,6 +109,9 @@ export class PlanDO extends DurableObject {
     if (!plan || (!login && !plan.catalyst.ask && !plan.catalyst.asking)) return; // no Catalyst on this Worker: nothing to check
     const gate = admit(plan.catalyst, now);
     plan.catalyst = gate.catalyst;
+    // A night tap's reason is used once, by this check. A busy check leaves it for the recheck.
+    const cue = gate.catalyst.recheck ? "" : plan.catalyst.cue || "";
+    if (!gate.catalyst.recheck) plan.catalyst.cue = "";
     if (gate.notice) say(plan, "system", gate.notice, now);
     if (gate.ask) plan.version += 1; // both pages show "thinking…"
     await this.save(plan);
@@ -106,7 +125,7 @@ export class PlanDO extends DurableObject {
     let r;
     try {
       if (!login) throw new Error("no login");
-      r = { reply: parseReply(await askCodex(login, cfg, INSTRUCTIONS, buildInput(plan, gate.ask, now)), plan) };
+      r = { reply: parseReply(await askCodex(login, cfg, INSTRUCTIONS, buildInput(plan, gate.ask, now, cue)), plan) };
     } catch (e) {
       r = { error: String(e?.message || e).slice(0, 200) };
     }

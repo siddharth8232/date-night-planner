@@ -114,7 +114,7 @@ export function shownTime(stop) {
   return p && p.kind !== "remove" ? p.data.time : stop.agreed.time;
 }
 
-function minutes(time) {
+export function minutes(time) {
   const [h, m] = time.split(":").map(Number);
   return (h < 5 ? h + 24 : h) * 60 + m; // before 05:00 counts as after midnight
 }

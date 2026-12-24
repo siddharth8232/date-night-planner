@@ -3,12 +3,13 @@ import { chatgptLink, clientId, errorText, unread } from "./lib.js";
 import { $, covered, el, outLink, toast } from "./ui.js";
 
 // The chat sheet (redesign spec §5): it peeks under the timeline with the latest message and pulls up
-// into the whole thread. It also owns the plan's poll timer: every 3 s while open, 30 s while closed,
-// never while the page is hidden.
+// into the whole thread. It also owns the plan's poll timer: every 3 s while open, 5 s on the night,
+// 30 s otherwise, never while the page is hidden.
 // api = { state: () => ({ plan, me, ai }), refresh, send: (body) => Promise<{ status, body }>,
 //         cards: (proposalIds) => [card elements], pause: (minutes) => Promise }
 const OPEN_MS = 3_000;
 const CLOSED_MS = 30_000;
+const NIGHT_MS = 5_000; // the night is live on both phones (Plan 5 spec §3)
 let api;
 let planId = "";
 let timer = 0;
@@ -74,14 +75,14 @@ export function startChat(id, planApi) {
   schedule();
 }
 
-// The poll: one timer, restarted whenever the sheet opens or closes.
-function schedule() {
+// The poll: one timer, restarted whenever the sheet opens or closes, or the night screen opens or closes.
+export function schedule() {
   clearTimeout(timer);
   timer = setTimeout(async () => {
     if (!document.hidden && !sheet().hidden) await api.refresh();
     renderChat(); // a pause runs out with no news from the Worker
     schedule();
-  }, isOpen() ? OPEN_MS : CLOSED_MS);
+  }, isOpen() ? OPEN_MS : $("night").hidden ? CLOSED_MS : NIGHT_MS);
 }
 
 function setOpen(open) {

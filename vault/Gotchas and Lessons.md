@@ -50,3 +50,7 @@ Known before any code; they come from other projects and platform rules.
 - **A Durable Object keeps the old code for a while after a deploy.** A check 10 s after deploying ran
   the previous version; wait about a minute before testing a change that runs in a DO.
 - **Cloudflare's bot check refuses Python's default user agent** (`error code: 1010`): send one, as curl does.
+- **The footer is the page's bottom room.** `.foot` carries the 152 px that keeps the last stop clear of
+  the chat sheet. Hiding it on the night put the last stop's Skip under the composer, until
+  `body:has(#foot[hidden]) .journey` got the same padding (found by the Plan 5 browser test).
+- **`currentStop()` builds new objects,** so compare stops by `id`, never with `===` or `indexOf`.

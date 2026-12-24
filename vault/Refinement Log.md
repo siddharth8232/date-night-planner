@@ -111,6 +111,7 @@ Newest first.
 - [x] Plan 3: the redesign, people chat, the messages endpoint (with `clientId`), theme removal
 - [x] Plan 4: Catalyst, built and tested locally
 - [x] Load the Codex login on the live Worker; spikes S1 and S3 (Plan 4 Task 5)
-- [ ] Plan 5: On my way, route and calendar links, README, two-phone walkthrough
+- [x] Plan 5: the shared night tracker (D23–D25), the credit (D26), On my way, route and calendar links, README, built and tested locally
+- [ ] Plan 5 Task 6: redeploy, live checks, publish to Pages, the two-phone walkthrough
 - [x] Plan 2: the page, built and tested locally
 - [x] Create the `siddharth8232/date-night-planner` repo, push, and turn on Pages (Plan 2 Task 7)

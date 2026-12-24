@@ -1,5 +1,6 @@
-import { detailsAction, errorText, stopAction } from "./lib.js";
-import { $, clearErrors, fieldError, toast } from "./ui.js";
+import { WORDS } from "./config.js";
+import { detailsAction, errorText, stopAction, waLink } from "./lib.js";
+import { $, clearErrors, el, fieldError, outLink, toast } from "./ui.js";
 
 const BLANK = { time: "19:00", name: "", address: "", notes: [], mapsUrl: "", bookingUrl: "", rate: false };
 const DETAIL_KEYS = ["title", "date", "area", "about", "walletUrl"];
@@ -56,6 +57,41 @@ export function openDetailsForm(api) {
     e.preventDefault();
     const data = Object.fromEntries(DETAIL_KEYS.map((k) => [k, f[k].value.trim()]));
     await save(dialog, form, api, detailsAction(opened, me, data));
+  };
+  open(dialog, form);
+}
+
+// 📍 On my way (spec §9): a button that opens the sheet, and the other person's live link if they saved one.
+// api = { state, saveMe: (body) => Promise<{ status, body }> }
+export function wayLinks(api, withButton = true) {
+  const { plan, me } = api.state();
+  const other = plan.people[me === "host" ? "guest" : "host"];
+  return [
+    withButton && el("button", { type: "button", class: "btn btn--ghost btn--small", onclick: () => openWay(api) }, WORDS.onMyWay),
+    other.mapsShareUrl && outLink(other.mapsShareUrl, WORDS.track(other.name)),
+  ].filter(Boolean);
+}
+
+// WhatsApp live location to the other person, or save a Google Maps share link they can follow.
+function openWay(api) {
+  const dialog = $("wayDialog");
+  const form = $("wayForm");
+  const { plan, me } = api.state();
+  const other = plan.people[me === "host" ? "guest" : "host"];
+  $("wayWhatsApp").href = waLink(other.phone);
+  $("wayWhatsApp").textContent = WORDS.wayTo(other.name);
+  form.elements.mapsShareUrl.value = plan.people[me].mapsShareUrl;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    clearErrors(form);
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    const r = await api.saveMe({ mapsShareUrl: form.elements.mapsShareUrl.value.trim() });
+    button.disabled = false;
+    if (r.status === 400) return fieldError(form, "mapsShareUrl");
+    if (r.status !== 200 && r.status !== 401 && r.status !== 404) return; // keep the link to try again
+    dialog.close();
+    if (r.status === 200 && form.elements.mapsShareUrl.value.trim()) toast(WORDS.wayShared(other.name));
   };
   open(dialog, form);
 }

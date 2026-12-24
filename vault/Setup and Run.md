@@ -24,7 +24,7 @@ python3 -m http.server 8000     # open http://localhost:8000
   The first run gave 26 of 27; only the flood failed, and it's now local-only, so a live run has 27 (one more since: a preflight from a foreign Origin).
 - **Redeploy before go-live:** the deployed Worker predates Plan 3's review fixes (D20).
 - **Catalyst:** after Plan 4, redeploy and load the Codex login (Plan 4 Task 5). The live checks
-  then number 36.
+  then number 36, and 37 after Plan 5 (a night tap with no session).
 - **No going back past this deploy:** it carries Durable Object migration v2 (it adds KeeperDO), so
   `wrangler rollback` to a version from before it may be refused. Fix forward instead.
 

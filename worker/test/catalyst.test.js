@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CAPS, SAY, admit, buildInput, parseReply, unverified } from "../src/catalyst.js";
+import { CAPS, SAY, admit, buildInput, nightCue, parseReply, unverified } from "../src/catalyst.js";
 
 const NOW = Date.parse("2027-01-09T18:00:00Z");
 const fresh = { pausedUntil: 0, day: "2027-01-09", checks: 0, asks: { host: 0, guest: 0 }, busy: 0, recheck: false };
@@ -179,4 +179,33 @@ test("a new place, or a renamed one, is unverified without web search; a time ch
   assert.equal(unverified(p, { kind: "edit", target: "s1", data: stop("Trattoria", "19:30") }), false);
   assert.equal(unverified(p, { kind: "remove", target: "s1", data: null }), false);
   assert.equal(unverified(p, { kind: "edit", target: "details", data: p.details }), false);
+});
+
+test("on the night, Late and Skip wake Catalyst with the reason; the other taps don't", () => {
+  const p = plan();
+  assert.equal(nightCue(p, "guest", { type: "late", stopId: "s2", minutes: 20 }), "Ana tapped Late: 20 min behind at Bookshop");
+  assert.equal(nightCue(p, "host", { type: "skip", stopId: "s1" }), "Sam skipped Trattoria");
+  for (const a of [{ type: "done", stopId: "s1" }, { type: "rate", stopId: "s1", score: 4 }, { type: "undo", stopId: "s1" }, { type: "start" }, { type: "end" }, { type: "reset" }]) {
+    assert.equal(nightCue(p, "host", a), "");
+  }
+});
+
+test("Codex sees the night's statuses and lateness, the cue as the trigger, and never the scores", () => {
+  const p = plan();
+  assert.equal("night" in JSON.parse(buildInput(p, "", NOW)).stops[0], false); // before the night: nothing
+  p.night = {
+    startedAt: NOW, startedBy: "host", endedAt: 0,
+    stops: { s1: { status: "done", at: NOW, by: "host", late: 10, lateAt: NOW, lateBy: "guest" } },
+    scores: { host: { s1: 4 }, guest: { s1: 5 } },
+  };
+  const raw = buildInput(p, "", NOW, "Ana tapped Late: 20 min behind at Bookshop");
+  const input = JSON.parse(raw);
+  assert.equal(input.trigger, "Ana tapped Late: 20 min behind at Bookshop");
+  assert.deepEqual(input.stops.map((s) => s.night), [{ status: "done", minutesLate: 10 }, { status: "to come", minutesLate: 0 }]);
+  assert.equal(raw.includes("scores"), false);
+  p.night.endedAt = NOW; // a cue left over after the end, or after Start over, is never the trigger
+  assert.equal(JSON.parse(buildInput(p, "", NOW, "Ana tapped Late: 20 min behind at Bookshop")).trigger, "a new message or plan change");
+  assert.equal(JSON.parse(buildInput(plan(), "", NOW, "Sam skipped Trattoria")).trigger, "a new message or plan change");
+  p.night.endedAt = 0;
+  assert.equal(JSON.parse(buildInput(p, "guest", NOW, "Sam skipped Trattoria")).trigger, "ask by Ana"); // an ask still wins
 });

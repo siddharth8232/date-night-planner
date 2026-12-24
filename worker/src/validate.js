@@ -94,6 +94,26 @@ export function pauseMinutes(m) {
   return m;
 }
 
+// A tap on the night (Plan 5 spec §2). Only known fields are copied; the role comes from the session.
+export const NIGHT_TYPES = ["start", "done", "skip", "late", "undo", "rate", "end", "reset"];
+export function night(a) {
+  if (!a || typeof a !== "object" || !NIGHT_TYPES.includes(a.type)) throw new Bad("type");
+  const out = { type: a.type };
+  if (["done", "skip", "late", "undo", "rate"].includes(a.type)) {
+    if (!isId(a.stopId)) throw new Bad("stopId");
+    out.stopId = a.stopId;
+  }
+  if (a.type === "late") {
+    if (![10, 20, 30].includes(a.minutes)) throw new Bad("minutes");
+    out.minutes = a.minutes;
+  }
+  if (a.type === "rate") {
+    if (!Number.isInteger(a.score) || a.score < 1 || a.score > 5) throw new Bad("score");
+    out.score = a.score;
+  }
+  return out;
+}
+
 // The Codex login the owner loads (spec §8): the three fields, from a body or from a codex auth.json
 // (which keeps them under "tokens"). Nothing else is stored.
 export function codexLogin(body) {

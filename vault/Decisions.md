@@ -108,3 +108,23 @@ built and tested before the login exists; the owner loads it afterwards with
 `localStorage`, so a key kept there could be read by any of them. The New plan form asks for the key
 every time; the password manager fills it. Sessions still live in `localStorage`: they open one plan,
 not the whole site.
+
+## D23. The night is shared on the Worker (Plan 5)
+The owner asked to track the itinerary on the night, with Catalyst suggesting from the updates. The
+night is one state in the plan (`plan.night`), the same on both phones, sent through one
+`POST /night` endpoint. Done, Late and Skip need no approval; moving a later stop's time is still a
+proposal. (Rejected: updates as chat lines with per-phone progress, because the phones could
+disagree.) Spec: `docs/superpowers/specs/2026-12-24-plan-5-night-tracker-design.md`.
+
+## D24. Each person scores privately; the finale reveals both (Plan 5)
+Scores live on the Worker, and the view strips the other person's until the night ends. Catalyst
+never sees scores. The finale shows both side by side and the stop you both loved most.
+
+## D25. Catalyst speaks up by itself after Late or Skip, not Done (Plan 5)
+About 1–4 Codex calls a night. The tap sets a cue ("Ana tapped Late: 20 min behind at Bookshop") that
+becomes the check's trigger; the daily cap, the 8 s delay and Pause still apply.
+
+## D26. The credit: a signature footer plus end credits (Plan 5)
+"Designed & built by Siddharth Gupta", with Portfolio and GitHub links, under the plan, the New plan
+form and the finale; and film-style end credits on the finale. Kept off the opening ask, sign-in and
+the night timeline, so it never sits on her moments.

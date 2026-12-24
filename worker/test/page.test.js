@@ -149,21 +149,94 @@ test("tellText counts the teller's own pending changes", () => {
   assert.equal(lib.tellText(plan, "host", "L"), "I changed 2 things in our plan, take a look: L");
 });
 
-test("the night uses agreed stops in time order, and the finale finds the winner or a tie", () => {
-  const plan = { stops: [
-    { id: "b", agreed: stop("00:30", "Late", { rate: true }), pending: null },
-    { id: "a", agreed: stop("19:00", "Early", { rate: true }), pending: null },
-    { id: "c", agreed: null, pending: proposal("host", "add", stop("20:00", "New")) },
-    { id: "d", agreed: stop("21:00", "Walk"), pending: null },
-  ] };
-  const night = lib.nightStops(plan);
-  assert.deepEqual(night.map((s) => s.id), ["a", "d", "b"]);
-  assert.deepEqual(lib.results(night, { a: 3, b: 5 }).winners, [{ name: "Late", n: 5 }]);
-  assert.equal(lib.results(night, { a: 4, b: 4 }).winners.length, 2);
-  assert.deepEqual(lib.results([night[1]], {}), { rated: [], winners: [] });
-  // a rated stop with no score (it was skipped) is not on the board and can't win at 0
-  assert.deepEqual(lib.results(night, { b: 5 }), { rated: [{ name: "Late", n: 5 }], winners: [{ name: "Late", n: 5 }] });
-  assert.deepEqual(lib.results(night, {}), { rated: [], winners: [] });
+test("the finale: both scores per rated stop, best total first, and the winner or a tie", () => {
+  const stops = [
+    { id: "a", ...stop("19:00", "Trattoria", { rate: true }) },
+    { id: "b", ...stop("21:00", "Bookshop", { rate: true }) },
+    { id: "c", ...stop("22:30", "Walk") },
+    { id: "d", ...stop("23:30", "Skipped bar", { rate: true }) },
+  ];
+  // d was done and scored, then undone and skipped: Undo keeps scores, but only done stops count.
+  const night = (scores) => ({ stops: { a: { status: "done" }, b: { status: "done" }, c: { status: "done" }, d: { status: "skipped" } }, scores });
+  const scores = { host: { a: 3, b: 4, c: 5, d: 5 }, guest: { a: 5, b: 5, d: 5 } };
+  const host = lib.finale(stops, night(scores), "host");
+  assert.deepEqual(host.rated, [
+    { name: "Bookshop", mine: 4, theirs: 5, total: 9 },
+    { name: "Trattoria", mine: 3, theirs: 5, total: 8 },
+  ]); // a stop not marked for rating, with no score, or skipped isn't on the board
+  assert.deepEqual(host.winners.map((w) => w.name), ["Bookshop"]);
+  assert.deepEqual(lib.finale(stops, night(scores), "guest").rated[0], { name: "Bookshop", mine: 5, theirs: 4, total: 9 });
+  assert.deepEqual(lib.finale(stops, night({ host: { a: 4 }, guest: { b: 4 } }), "host").winners.map((w) => w.name), ["Trattoria", "Bookshop"]);
+  assert.deepEqual(lib.finale(stops, night({ host: { b: 2 }, guest: {} }), "guest").rated, [{ name: "Bookshop", mine: 0, theirs: 2, total: 2 }]);
+  assert.deepEqual(lib.finale(stops, night({ host: {}, guest: {} }), "host"), { rated: [], winners: [] });
+});
+
+test("the walk: Google Maps walking directions from the stop before, by name and address", () => {
+  const url = new URL(lib.walkLink(stop("19:00", "Trattoria", { address: "1 Bleecker St" }), stop("21:00", "Bookshop & Café")));
+  assert.equal(url.origin + url.pathname, "https://www.google.com/maps/dir/");
+  assert.deepEqual(Object.fromEntries(url.searchParams), { api: "1", origin: "Trattoria, 1 Bleecker St", destination: "Bookshop & Café", travelmode: "walking" });
+});
+
+const outing = () => ({
+  id: "PLAN1",
+  details: { title: "Pizza, night; ours", date: "2027-01-09", area: "", about: "", walletUrl: "" },
+  stops: [
+    { id: "c", agreed: stop("00:30", "Nightcap"), pending: null }, // after midnight: the next morning
+    { id: "a", agreed: stop("19:00", "Trattoria", { address: "1 Bleecker St" }), pending: null },
+    { id: "x", agreed: null, pending: proposal("host", "add", stop("20:00", "Only proposed")) },
+    { id: "b", agreed: stop("21:00", "Bookshop"), pending: null },
+  ],
+});
+
+test("the route: first stop to last, the ones between as waypoints, agreed stops only", () => {
+  const stops = [stop("19:00", "Trattoria", { address: "1 Bleecker St" }), stop("21:00", "Bookshop"), stop("22:30", "Gelato")];
+  const url = new URL(lib.routeLink(stops));
+  assert.equal(url.origin + url.pathname, "https://www.google.com/maps/dir/");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    api: "1", origin: "Trattoria, 1 Bleecker St", destination: "Gelato", travelmode: "walking", waypoints: "Bookshop",
+  });
+  assert.equal(new URL(lib.routeLink(stops.slice(0, 2))).searchParams.has("waypoints"), false);
+  assert.equal(lib.routeLink(stops.slice(0, 1)), "");
+});
+
+test("Google Calendar: the first agreed stop to the last + 90 min, floating local times", () => {
+  const url = new URL(lib.calendarLink(outing()));
+  assert.equal(url.origin + url.pathname, "https://calendar.google.com/calendar/render");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    action: "TEMPLATE",
+    text: "Pizza, night; ours",
+    dates: "20270109T190000/20270110T020000",
+    location: "Trattoria, 1 Bleecker St",
+    details: "7:00 PM Trattoria, 1 Bleecker St\n9:00 PM Bookshop\n12:30 AM Nightcap",
+  });
+  assert.equal(lib.calendarLink({ ...outing(), stops: [] }), "");
+});
+
+test("the .ics file: one event, escaped as RFC 5545 asks, so a name can't add a field", () => {
+  const plan = outing();
+  plan.stops[1].agreed.name = "Trattoria\r\nATTENDEE:mailto:x@evil.example";
+  const lines = lib.icsFile(plan, Date.parse("2026-12-24T10:00:00Z")).split("\r\n");
+  assert.deepEqual(lines, [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Date Night Planner//EN", "BEGIN:VEVENT",
+    "UID:PLAN1@date-night-planner",
+    "DTSTAMP:20261224T100000Z",
+    "DTSTART:20270109T190000",
+    "DTEND:20270110T020000",
+    "SUMMARY:Pizza\\, night\\; ours",
+    "LOCATION:Trattoria\\nATTENDEE:mailto:x@evil.example\\, 1 Bleecker St",
+    "DESCRIPTION:7:00 PM Trattoria\\nATTENDEE:mailto:x@evil.example\\, 1 Bleecker St\\n9:00 PM Bookshop\\n12:30 AM Nightcap",
+    "END:VEVENT", "END:VCALENDAR", "",
+  ]);
+  assert.equal(lines.some((l) => l.startsWith("ATTENDEE")), false);
+  assert.equal(lib.icsFile({ ...plan, details: { ...plan.details, title: "a\\b" } }, 0).includes("SUMMARY:a\\\\b\r\n"), true);
+});
+
+test("On my way: WhatsApp to the other person's number, and only on the plan's date", () => {
+  assert.equal(lib.waLink("15550000002"), "https://wa.me/15550000002?text=On%20my%20way%2C%20sharing%20my%20live%20location%20%F0%9F%93%8D");
+  const noon = new Date(2027, 0, 9, 12).getTime(); // local time, like the phone's
+  assert.equal(lib.onDate("2027-01-09", noon), true);
+  assert.equal(lib.onDate("2027-01-10", noon), false);
+  assert.equal(lib.fieldText("mapsShareUrl"), "Paste a Google Maps share link (https://maps.app.goo.gl/…)");
 });
 
 test("errorText covers every status the page can get", () => {

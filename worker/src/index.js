@@ -113,6 +113,7 @@ async function handle(req, env, url, ip, net, log) {
     if (sub === "actions" && req.method === "POST") return out(env, await plan.act(role, v.action(body), now));
     if (sub === "messages" && req.method === "POST") return out(env, await plan.post(role, v.message(body), now));
     if (sub === "catalyst" && req.method === "POST") return out(env, await plan.pause(v.pauseMinutes(body.pauseMinutes), now));
+    if (sub === "night" && req.method === "POST") return out(env, await plan.night(role, v.night(body), now));
     if (sub === "me" && req.method === "POST") return out(env, await plan.setMe(role, v.mapsShareUrl(body.mapsShareUrl)));
     return reply(env, 404, { error: "not found" });
   } catch (e) {
@@ -145,7 +146,8 @@ async function createPlan(req, env, body, rate, now, log) {
     people,
     stops: [],
     messages: [],
-    catalyst: { pausedUntil: 0, day: "", checks: 0, asks: { host: 0, guest: 0 }, busy: false, recheck: false },
+    night: null,
+    catalyst: { pausedUntil: 0, day: "", checks: 0, asks: { host: 0, guest: 0 }, busy: false, recheck: false, cue: "" },
     keys,
     logins: { failures: [] },
   };

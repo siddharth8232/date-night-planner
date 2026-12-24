@@ -27,5 +27,8 @@ phone browser ─▶ GitHub Pages (index.html + app.js, no secrets)
   the same `clientId` is a no-op), the version goes up → the other phone's next poll shows it.
 - **Sync:** the chat sheet (`js/chat.js`) polls `GET ?since=` every 3 s while open, every 30 s while
   closed, and not at all while the page is hidden.
-- **Night:** "Start the reaction ▶" (once nothing is pending) → v1's journey from the agreed stops, with
-  progress saved in localStorage.
+- **Night:** "Start the reaction ▶" (once nothing is pending) → `POST /api/plans/:id/night {type:"start"}`
+  → `plan.night` on the Worker → both phones open the night screen at their next poll (30 s, 3 s with
+  the chat open; 5 s once on the night). Done / Late / Skip / Undo / scores are taps on the same route, with no approval. Late and Skip
+  set Catalyst's cue and wake it; its fixes are proposals that need both people. Until End, each phone
+  gets only its own scores (`nightFor` in `worker/src/night.js`).

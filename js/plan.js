@@ -1,17 +1,19 @@
 import { call, session } from "./api.js";
 import { WORDS } from "./config.js";
-import { DETAIL_FIELDS, STOP_FIELDS, changes, errorText, fmtDate, fmtTime, mapsLink, parseHash, plainLink, statusLine, tellText } from "./lib.js";
+import { DETAIL_FIELDS, STOP_FIELDS, calendarLink, changes, errorText, fmtDate, fmtTime, icsFile, mapsLink, onDate, parseHash, plainLink, routeLink, statusLine, tellText } from "./lib.js";
 import { nothingPending, sortStops, waitingFor } from "../worker/src/rules.js";
 import { $, el, message, outLink, playSong, share, show, toast } from "./ui.js";
-import { openDetailsForm, openStopForm } from "./forms.js";
-import { renderChat, startChat } from "./chat.js";
-import { clearNight, nightOn, startNight } from "./night.js";
+import { openDetailsForm, openStopForm, wayLinks } from "./forms.js";
+import { renderChat, schedule, startChat } from "./chat.js";
+import { renderNight, wireNight } from "./night.js";
+import { nightStops } from "../worker/src/night.js";
 
 let planId = "";
 let token = "";
 let state = null; // { version, plan, me, ai } from GET /api/plans/:id; ai: this Worker has Catalyst
 let gone = false; // the plan was deleted: stop asking for it
-const api = { state: () => state, act, send, refresh, cards, pause };
+let away = false; // this phone went back to the plan while the night is on
+const api = { state: () => state, act, send, refresh, cards, pause, night, back, saveMe };
 
 export async function startPlan(id) {
   planId = id;
@@ -19,8 +21,7 @@ export async function startPlan(id) {
   wire();
   if (!(await refresh())) return;
   history.replaceState(null, "", `#p=${id}`); // signed in: the key isn't needed any more
-  if (nightOn(planId)) openNight();
-  else show("plan");
+  if ($("night").hidden) show("plan"); // the first render opens the night if it's on
   startChat(planId, api); // the chat sheet, and the poll timer behind it
 }
 
@@ -70,6 +71,22 @@ async function act(action) {
   return r;
 }
 
+// A tap on the night. 409 means the other phone got there first: just show what happened.
+async function night(action) {
+  const r = await call("POST", `/api/plans/${planId}/night`, { body: action, token });
+  if (r.status === 200 || r.status === 409) await refresh();
+  else fail(r);
+  return r;
+}
+
+// Your Google Maps live link (On my way). 400 is shown by the sheet.
+async function saveMe(body) {
+  const r = await call("POST", `/api/plans/${planId}/me`, { body, token });
+  if (r.status === 200) await refresh();
+  else if (r.status !== 400) fail(r);
+  return r;
+}
+
 // A chat message. 0 and 400 are shown by the chat, which keeps the text to send again.
 async function send(body) {
   const r = await call("POST", `/api/plans/${planId}/messages`, { body, token });
@@ -102,6 +119,13 @@ function render() {
   const names = namesOf(plan);
   $("planTitle").textContent = plan.details.title;
   $("planMeta").textContent = [fmtDate(plan.details.date), plan.details.area].filter(Boolean).join(" · ");
+  const agreed = nightStops(plan);
+  $("planLinks").replaceChildren(...[
+    agreed.length > 1 && outLink(routeLink(agreed), WORDS.route),
+    agreed.length > 0 && outLink(calendarLink(plan), WORDS.gcal),
+    agreed.length > 0 && el("button", { type: "button", class: "linkish", onclick: downloadIcs }, WORDS.ics),
+    ...wayLinks(api, onDate(plan.details.date, Date.now())),
+  ].filter(Boolean));
   const n = waitingFor(plan, me);
   $("waiting").hidden = !n;
   $("waiting").textContent = WORDS.waiting(n);
@@ -110,10 +134,27 @@ function render() {
   $("noStops").hidden = plan.stops.length > 0;
   $("tell").textContent = `Tell ${names[me === "host" ? "guest" : "host"]} ↗`;
   const ready = nothingPending(plan) && plan.stops.some((s) => s.agreed);
-  $("startNight").disabled = !ready;
-  $("startHint").textContent = ready ? "" : plan.stops.length ? "Start once nothing is waiting for a yes." : "Add a stop to start.";
+  $("startNight").textContent = plan.night ? WORDS.backToNight : WORDS.startNight;
+  $("startNight").disabled = !plan.night && !ready;
+  $("startHint").textContent = plan.night || ready ? "" : plan.stops.length ? "Start once nothing is waiting for a yes." : "Add a stop to start.";
   $("deletePlan").hidden = me !== "host";
+  renderNight();
   renderChat();
+  follow();
+}
+
+// Both phones follow the shared night: it opens when either person starts it, unless this phone went
+// back to the plan, and it closes on Start over.
+function follow() {
+  const onNight = !$("night").hidden;
+  if (state.plan.night && !away && !onNight) openNight();
+  if (!state.plan.night) {
+    away = false;
+    if (onNight) {
+      show("plan");
+      schedule(); // back to the 30 s poll
+    }
+  }
 }
 
 // The cards under one of Catalyst's chat messages: its proposals that are still waiting, drawn exactly
@@ -188,16 +229,22 @@ function buttons(entry, state, edit, removable) {
 }
 
 function wire() {
+  wireNight(api);
   $("addStop").onclick = () => openStopForm(api, null, "Add a stop");
   $("tell").onclick = () => share(tellText(state.plan, state.me, plainLink(location.origin + location.pathname, planId)));
-  $("startNight").onclick = () => {
+  $("startNight").onclick = async (e) => {
     playSong(); // first, inside the tap
-    openNight();
+    if (state.plan.night) return openNight();
+    const button = e.currentTarget;
+    button.disabled = true;
+    await night({ type: "start" }); // its refresh opens the night on this phone
+    render(); // sets the button again, whatever the answer was
   };
   $("deletePlan").onclick = deletePlan;
 }
 
 function openNight() {
+  away = false;
   if ($("song").paused) {
     // A reload reopens the night without a tap, and iPhone plays audio only from one: offer the song.
     const mute = $("mute");
@@ -206,10 +253,21 @@ function openNight() {
     mute.onclick = playSong;
     mute.hidden = false;
   }
-  startNight(state.plan, planId, () => {
-    show("plan");
-    refresh();
-  });
+  show("night");
+  schedule(); // the 5 s poll starts now, not after the 30 s one already waiting
+}
+
+function back() {
+  away = true;
+  show("plan");
+  schedule();
+}
+
+// The .ics for iPhone Calendar, made on the phone: nothing is sent anywhere.
+function downloadIcs() {
+  const url = URL.createObjectURL(new Blob([icsFile(state.plan, Date.now())], { type: "text/calendar" }));
+  el("a", { href: url, download: "date-night.ics" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000); // iPhone Safari reads it after its download prompt
 }
 
 async function deletePlan() {
@@ -220,6 +278,5 @@ async function deletePlan() {
   if (r.status !== 204) return fail(r);
   gone = true;
   session.clear(planId);
-  clearNight(planId);
   message("Plan deleted", "It's gone for both of you.");
 }

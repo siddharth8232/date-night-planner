@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src http://localhost:8787 https://date-night.date-night-worker.workers.dev; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Date Night Planner</title>
-<meta name="description" content="Plan a date together: a shared plan you both approve, then an evening that unlocks one stop at a time.">
+<meta name="description" content="Plan a date together: a shared plan you both approve, then an evening you track together on both phones.">
+<meta name="author" content="Siddharth Gupta">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Sans:wght@400;500;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
@@ -117,6 +118,9 @@ body{background:var(--bg);color:var(--cream);font-family:var(--body);font-size:1
 .entry__about{font-family:var(--romance);font-style:italic;font-size:16px;margin:6px 0 0;white-space:pre-line}
 .entry__notes{margin:6px 0 0;padding-left:0;list-style:none;font-family:var(--romance);font-style:italic;font-size:16px;line-height:1.35}
 .entry__links{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 0;font-size:12.5px}
+.plan__links{margin:12px 0 0;align-items:center}
+.plan__links:empty{display:none}
+#wayDialog .hint{margin:6px 0 14px}
 .out{color:var(--muted);text-underline-offset:3px}
 .status{display:inline-block;margin:8px 0 0;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;color:var(--go);background:rgba(167,227,180,.1)}
 .status--mine,.status--theirs,.status--approved{color:var(--amber);background:rgba(255,210,122,.16)}
@@ -180,6 +184,7 @@ dialog::backdrop{background:rgba(10,4,2,.6)}
 
 /* ---------- the night: the same timeline, as a tracker ---------- */
 .journey{padding-top:84px}
+body:has(#foot[hidden]) .journey{padding-bottom:152px} /* the room the signature leaves for the chat sheet */
 .journey__title{font-size:clamp(26px,7vw,34px);margin-bottom:4px}
 .journey__meta{color:var(--muted);font-size:13px;margin:0 0 8px}
 .journey__tools{margin:0 0 22px;display:flex;gap:18px;flex-wrap:wrap}
@@ -198,20 +203,20 @@ dialog::backdrop{background:rgba(10,4,2,.6)}
 .stop__name{font-family:var(--display);font-weight:600;font-size:19px;line-height:1.25;margin:0}
 .stop__where{font-size:12.5px;color:var(--muted);margin:2px 0 0}
 .stop.is-locked{opacity:.5}
-.stop.is-locked .stop__body,.stop.is-done .stop__body{display:none}
-.stop__next{display:none;font-size:12px;color:var(--cream);margin:2px 0 0}
-.stop.is-current + .stop.is-locked .stop__next{display:block}
-.stop.is-done{cursor:pointer}
-.stop.is-done:hover,.stop.is-done:focus-visible{background-image:linear-gradient(rgba(255,210,122,.05),rgba(255,210,122,.05))}
-.stop__revisit{display:none;font-size:11px;color:var(--muted);margin:4px 0 0}
-.stop.is-done .stop__revisit{display:block}
+.stop.is-skipped{opacity:.5}
+.stop.is-skipped .stop__name{text-decoration:line-through}
+.stop__by{font-size:12px;color:var(--muted);margin:4px 0 0}
+.late{display:inline-flex;gap:6px;flex-wrap:wrap}
+.late summary{list-style:none}
+.late summary::-webkit-details-marker{display:none}
+.banner{margin:0 0 16px;padding:9px 14px;border-radius:14px;background:rgba(255,170,80,.16);border:1px solid rgba(255,190,100,.55);color:var(--amber);font-size:13px;font-weight:700}
+.rate__them{margin:8px 0 0;font-size:12px;color:var(--muted)}
+#endNight{margin:4px 0 22px}
 .stop__body{margin-top:10px;animation:slide .5s cubic-bezier(.2,.7,.3,1) both}
 @keyframes slide{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .stop__note{margin:0;font-family:var(--romance);font-style:italic;font-size:17px;line-height:1.35}
 .stop__note + .stop__note{margin-top:8px}
 .stop__foot{margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.stop__score{display:none;margin-top:2px;font-size:12px;color:var(--muted)}
-.stop.is-done .stop__score:not(:empty){display:block}
 
 .rate{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .rate__label{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0 0 8px}
@@ -235,7 +240,17 @@ dialog::backdrop{background:rgba(10,4,2,.6)}
 .signoff{margin-top:30px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center}
 
 .foot{position:relative;z-index:3;text-align:center;padding:28px var(--pad) 152px;font-size:12px;color:var(--muted)}
+.foot::before{content:"";display:block;width:46px;height:1px;margin:0 auto 12px;background:linear-gradient(90deg,transparent,var(--amber),transparent)}
+.foot p{margin:0}
 .foot a{color:var(--muted);text-underline-offset:3px}
+.sig__label,.credits b{display:block;font-family:var(--body);font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+.sig__name,.credits__me{font-family:var(--display);font-weight:600;font-size:18px;color:var(--cream)}
+.sig__name{margin:3px 0 5px!important}
+.credits{text-align:center;margin:26px 0 8px;font-family:var(--romance);font-style:italic;font-size:17px;line-height:1.5}
+.credits p{margin:0 0 10px}
+.credits__me{font-style:normal}
+.credits__links{display:block;font-family:var(--body);font-style:normal;font-size:12px;color:var(--muted)}
+.credits__links a{color:var(--muted);text-underline-offset:3px}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -339,6 +354,7 @@ dialog::backdrop{background:rgba(10,4,2,.6)}
     <p class="eyebrow" id="planMeta"></p>
     <h1 class="display page__title" id="planTitle"></h1>
     <p class="waiting" id="waiting" hidden></p>
+    <p class="entry__links plan__links" id="planLinks"></p>
     <ol class="entries" id="planStops"></ol>
     <p class="empty" id="noStops" hidden>An empty flask. Add the first stop.</p>
     <div class="actions">
@@ -351,15 +367,17 @@ dialog::backdrop{background:rgba(10,4,2,.6)}
   </section>
 
   <!-- ============ THE NIGHT ============ -->
-  <section class="journey" id="night" hidden aria-live="polite">
-    <p class="eyebrow" id="journeyStep"></p>
+  <section class="journey" id="night" hidden>
+    <p class="eyebrow" id="journeyStep" aria-live="polite"></p>
     <h2 class="display journey__title" id="journeyTitle"></h2>
     <p class="journey__meta" id="journeyMeta"></p>
     <p class="journey__tools">
       <button class="linkish" id="backToPlan" type="button">← Back to the plan</button>
       <button class="linkish" id="restart" type="button">Start over</button>
     </p>
+    <p class="banner" id="behind" role="status" hidden></p>
     <ol class="stops" id="nightStops"></ol>
+    <button class="btn" id="endNight" type="button" hidden>End the night ✨</button>
     <div class="finale" id="finale" hidden>
       <div class="verdict" id="verdict">
         <p class="verdict__label" id="winnerLabel"></p>
@@ -372,7 +390,12 @@ dialog::backdrop{background:rgba(10,4,2,.6)}
       </div>
       <h2 class="display finale__title" id="finaleTitle"></h2>
       <p class="finale__sub">Irreversible, I hope. 💛</p>
-      <button class="btn btn--ghost btn--small" id="backFinale" type="button">← Go back</button>
+      <div class="credits">
+        <p><b>Planned by</b><span id="creditPeople"></span></p>
+        <p id="creditAi"><b>Organised by</b>✨ Catalyst</p>
+        <p><b>Designed &amp; built by</b><span class="credits__me">Siddharth Gupta</span>
+          <span class="credits__links"><a href="https://siddharth8232.github.io/html-portfolio/" target="_blank" rel="noopener noreferrer">Portfolio</a> · <a href="https://github.com/siddharth8232/date-night-planner" target="_blank" rel="noopener noreferrer">GitHub</a></span></p>
+      </div>
     </div>
   </section>
 
@@ -429,6 +452,20 @@ dialog::backdrop{background:rgba(10,4,2,.6)}
   </form>
 </dialog>
 
+<dialog id="wayDialog">
+  <form id="wayForm">
+    <h2 class="display dialog__title">📍 On my way</h2>
+    <p><a class="btn" id="wayWhatsApp" target="_blank" rel="noopener noreferrer"></a></p>
+    <p class="hint">In WhatsApp, tap + → Location → Share live location.</p>
+    <label class="field" data-field="mapsShareUrl"><span>Or paste your Google Maps live link</span><input name="mapsShareUrl" type="url" placeholder="https://maps.app.goo.gl/…"><em class="err"></em></label>
+    <p class="hint">In Google Maps, tap your blue dot → Share location → Copy link.</p>
+    <div class="row">
+      <button class="btn" type="submit">Save</button>
+      <button class="btn btn--ghost" type="button" data-close>Close</button>
+    </div>
+  </form>
+</dialog>
+
 <p id="toast" role="status"></p>
 <button id="mute" type="button" aria-label="Mute the song" hidden>
   <span class="vinyl" aria-hidden="true"><span class="vinyl-hole"></span></span>
@@ -439,7 +476,9 @@ dialog::backdrop{background:rgba(10,4,2,.6)}
 <audio id="song" src="assets/song.mp3" loop preload="metadata"></audio>
 
 <footer class="foot" id="foot" hidden>
-  <a href="https://github.com/siddharth8232/date-night-planner" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+  <p class="sig__label">Designed &amp; built by</p>
+  <p class="sig__name">Siddharth Gupta</p>
+  <p><a href="https://siddharth8232.github.io/html-portfolio/" target="_blank" rel="noopener noreferrer">Portfolio</a> · <a href="https://github.com/siddharth8232/date-night-planner" target="_blank" rel="noopener noreferrer">GitHub</a></p>
 </footer>
 
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>

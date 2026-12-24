@@ -166,9 +166,17 @@ async function signIn(page, phone) {
   await page.click('#loginForm button[type="submit"]');
 }
 
-test("the page opens on the New plan form", async () => {
+test("the page opens on the New plan form, signed by its maker", async () => {
   host = await open(hostCtx, PAGE);
   await host.locator("#newPlan").waitFor();
+  await host.locator("#foot").waitFor();
+  assert.equal(await host.textContent("#foot .sig__name"), "Siddharth Gupta");
+  const links = await host.locator("#foot a").evaluateAll((as) => as.map((a) => [a.textContent, a.href, a.target, a.rel]));
+  assert.deepEqual(links, [
+    ["Portfolio", "https://siddharth8232.github.io/html-portfolio/", "_blank", "noopener noreferrer"],
+    ["GitHub", "https://github.com/siddharth8232/date-night-planner", "_blank", "noopener noreferrer"],
+  ]);
+  assert.equal(await host.getAttribute('meta[name="author"]', "content"), "Siddharth Gupta");
 });
 
 test("a wrong owner key is refused; the right one creates the plan and shows both links once", async () => {
@@ -271,6 +279,7 @@ test("the guest gets the ask; it gives in and starts the song; a wrong number do
   assert.equal(await guest.textContent("#eyebrow"), "for Ana, from Sam");
   assert.equal(await guest.textContent("#yes"), "Yes, let's react 🍷");
   assert.equal(await guest.evaluate(() => document.body.classList.contains("dim")), false); // the full scene
+  assert.equal(await guest.isHidden("#foot"), true); // no signature on her moment
   // Stacked, with a gap, before and after every dodge. No transitions, so the boxes are final; and
   // Math.random() = 0 is the dodge that moves "I can't" closest to Yes.
   await guest.emulateMedia({ reducedMotion: "reduce" });
@@ -574,41 +583,20 @@ test("Start the night waits until nothing is pending; Tell shares the plain link
   await host.locator("#startNight:not([disabled])").waitFor();
 });
 
-test("the night: stops unlock one at a time, it survives a reload, and the finale names the winner", async () => {
-  await host.click("#startNight");
-  await host.locator("#night").waitFor();
-  assert.equal(await host.isVisible("#chat"), true); // the chat stays one pull away on the night
-  assert.equal(await host.evaluate(() => document.getElementById("song").paused), false);
-  assert.equal(await host.textContent("#journeyTitle"), "Pizza <b>night</b>");
-  assert.equal(await host.textContent("#journeyStep"), "Tonight · step 1 of 2");
-  const stop = (i) => host.locator("#nightStops > li").nth(i);
-  assert.match(await stop(0).getAttribute("class"), /is-current/);
-  assert.equal(await stop(0).locator("[data-next]").textContent(), "Score it first");
-  assert.equal(await stop(0).locator(".rate__btn").nth(3).textContent(), "80%"); // chemistry: yield in %
-  await stop(0).locator(".rate__btn").nth(3).click();
-  await stop(0).locator("[data-next]").click();
-  assert.match(await stop(1).getAttribute("class"), /is-current/);
-
-  await host.reload();
-  await host.locator("#night").waitFor();
-  // A reload reopens the night without a tap, so the song can't start: the button offers it.
-  await host.locator('#mute[aria-label="Play the song"]', { hasText: "🔇" }).waitFor();
-  await host.click("#mute");
-  await host.locator('#mute[aria-label="Mute the song"]', { hasText: "🔊" }).waitFor();
-  assert.equal(await host.evaluate(() => document.getElementById("song").paused), false);
-  assert.match(await stop(1).getAttribute("class"), /is-current/);
-  assert.equal(await stop(0).locator("[data-score]").textContent(), "Yield 80% ✓");
-  await stop(1).locator(".rate__btn").nth(4).click();
-  await stop(1).locator("[data-next]").click();
-  await host.locator("#finale").waitFor();
-  assert.equal(await host.textContent("#journeyStep"), "Tonight · the finale");
-  assert.equal(await host.textContent("#winnerLabel"), "The Product");
-  assert.equal(await host.textContent("#champ"), "Bookshop");
-  assert.equal(await host.textContent("#champSub"), "100%, the best of the night.");
-  assert.equal(await host.textContent("#board"), "Bookshop100%Trattoria80%");
-
-  await host.click("#backToPlan");
-  await host.locator("#plan").waitFor();
+test("the plan header: the whole route, Google Calendar and an .ics for iPhone", async () => {
+  const links = host.locator("#planLinks a.out");
+  assert.deepEqual(await links.allTextContents(), ["🗺 Route · google.com", "📅 Google Calendar · calendar.google.com"]);
+  const route = new URL(await links.nth(0).getAttribute("href"));
+  assert.deepEqual([route.searchParams.get("origin"), route.searchParams.get("destination")], ["Trattoria, 1 Bleecker St", "Bookshop"]);
+  const calendar = new URL(await links.nth(1).getAttribute("href"));
+  assert.equal(calendar.searchParams.get("dates"), "20270109T190000/20270109T223000");
+  const [download] = await Promise.all([host.waitForEvent("download"), host.getByRole("button", { name: "📅 iPhone Calendar" }).click()]);
+  assert.equal(download.suggestedFilename(), "date-night.ics");
+  const ics = readFileSync(await download.path(), "utf8");
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(ics, /\r\nSUMMARY:Pizza <b>night<\/b>\r\nLOCATION:Trattoria\\, 1 Bleecker St\r\n/);
+  // On my way shows in the header only on the plan's date, and 2027-01-09 isn't today.
+  assert.equal(await host.locator("#planLinks").getByRole("button", { name: "📍 On my way" }).count(), 0);
 });
 
 // ---------- Catalyst (Plan 4), against the fake Codex ----------
@@ -766,6 +754,163 @@ test("catalyst: Decline on a suggestion card in the chat declines it", async () 
     codex.reply = () => null;
     await host.keyboard.press("Escape");
   }
+});
+
+// ---------- The night (Plan 5), shared on both phones ----------
+const nightStop = (page, name) => page.locator("#nightStops > li", { has: page.locator(".stop__name", { hasText: name }) });
+
+test("the night: the host starts it, her phone follows, and Done and her score show on his", async () => {
+  await host.click("#startNight");
+  await host.locator("#night").waitFor();
+  assert.equal(await host.evaluate(() => document.getElementById("song").paused), false);
+  assert.equal(await host.isVisible("#chat"), true); // the chat stays one pull away on the night
+  assert.equal(await host.isHidden("#foot"), true); // no signature on the night
+  assert.equal(await host.textContent("#journeyTitle"), "Pizza <b>night</b>");
+  assert.equal(await host.textContent("#journeyStep"), "Tonight · step 1 of 3");
+  assert.match(await nightStop(host, "Trattoria").getAttribute("class"), /is-current/);
+  const walk = await nightStop(host, "Trattoria").locator(".out").count();
+  assert.equal(walk, 1); // the first stop has Maps, and no walk from anywhere
+
+  // Her phone is on the night before he shares, so his Track link has to reach an open night screen.
+  await wake(guest);
+  await guest.locator("#night").waitFor();
+  // Her phone opened the night without a tap, so the song can't start: the button offers it.
+  await guest.locator('#mute[aria-label="Play the song"]', { hasText: "🔇" }).waitFor();
+
+  // On my way, on the first stop: WhatsApp to her number, or his Google Maps link for her to follow.
+  await nightStop(host, "Trattoria").getByRole("button", { name: "📍 On my way" }).click();
+  await host.locator("#wayDialog[open]").waitFor();
+  assert.equal(await host.getAttribute("#wayWhatsApp", "href"),
+    "https://wa.me/15550000002?text=On%20my%20way%2C%20sharing%20my%20live%20location%20%F0%9F%93%8D");
+  assert.equal(await host.textContent("#wayWhatsApp"), "Share live location with Ana on WhatsApp");
+  await host.fill('#wayForm [name="mapsShareUrl"]', "https://evil.example/track");
+  await host.click('#wayForm button[type="submit"]');
+  await host.locator('#wayForm [data-field="mapsShareUrl"] .err', { hasText: "Paste a Google Maps share link" }).waitFor();
+  await host.fill('#wayForm [name="mapsShareUrl"]', "https://maps.app.goo.gl/SamLive1");
+  await host.click('#wayForm button[type="submit"]');
+  await host.locator("#wayDialog").waitFor({ state: "hidden" });
+
+  await wake(guest);
+  const track = nightStop(guest, "Trattoria").getByRole("link", { name: "Track Sam live → · maps.app.goo.gl" });
+  assert.equal(await track.getAttribute("href"), "https://maps.app.goo.gl/SamLive1");
+
+  await nightStop(host, "Trattoria").getByRole("button", { name: "✓ Done" }).click();
+  await nightStop(host, "Trattoria").locator(".stop__by", { hasText: /^✓ done \d{1,2}:\d\d [AP]M · Sam · Undo$/ }).waitFor();
+  assert.match(await nightStop(host, "Bookshop").getAttribute("class"), /is-current/);
+  assert.equal(await nightStop(host, "Bookshop").locator(".out").nth(1).textContent(), "🧭 Walk · google.com");
+  await wake(guest);
+  await nightStop(guest, "Trattoria").locator(".stop__by", { hasText: "· Sam" }).waitFor();
+  assert.equal(await guest.textContent("#journeyStep"), "Tonight · step 2 of 3");
+
+  await nightStop(guest, "Trattoria").locator(".rate__btn").nth(4).click();
+  await nightStop(guest, "Trattoria").locator(".rate__btn.is-on").nth(4).waitFor();
+  // No wake: his poll went to 5 s when the night opened.
+  await nightStop(host, "Trattoria").locator(".rate__them", { hasText: "Ana scored it ✓" }).waitFor({ timeout: 8000 });
+  assert.equal(await nightStop(host, "Trattoria").locator(".rate__btn.is-on").count(), 0); // her score isn't his
+
+  // Back to the plan, and back again; a reload reopens the night.
+  await host.click("#backToPlan");
+  await host.locator("#plan").waitFor();
+  assert.equal(await host.textContent("#startNight"), "Back to the night ▶");
+  await host.click("#startNight");
+  await host.locator("#night").waitFor();
+  await host.reload();
+  await host.locator("#night").waitFor();
+  await host.locator('#mute[aria-label="Play the song"]').waitFor();
+});
+
+test("the night: her Late shows on his phone and wakes Catalyst, whose new time needs both yeses", async () => {
+  const trigger = "Ana tapped Late: 20 min behind at Bookshop";
+  codex.reply = (input) => {
+    if (input.trigger !== trigger) return null;
+    const gelato = input.stops.find((x) => x.agreed?.name === "Amorino Gelato");
+    return { speak: true, reply: "20 minutes behind, nothing lost. Gelato at 10:50 instead?", proposals: [{ kind: "edit", stopId: gelato.id, data: { ...gelato.agreed, time: "22:50" } }] };
+  };
+  try {
+    await nightStop(guest, "Bookshop").locator("summary", { hasText: "⏱ Late" }).click();
+    await nightStop(guest, "Bookshop").getByRole("button", { name: "+20 min" }).click();
+    await guest.locator("#behind", { hasText: /^⏱ Running 20 min behind · Ana, \d{1,2}:\d\d [AP]M$/ }).waitFor();
+    await wake(host);
+    await host.locator("#behind", { hasText: "⏱ Running 20 min behind · Ana" }).waitFor();
+
+    await host.click("#chatPeek");
+    const inChat = host.locator("#thread .msg--ai .entry", { hasText: "Amorino Gelato" });
+    await inChat.waitFor({ timeout: 20000 }); // after the 8 s quiet
+    const [asked] = asks(trigger);
+    assert.deepEqual(asked.input.stops.map((x) => [x.agreed.name, x.night.status, x.night.minutesLate]),
+      [["Trattoria", "done", 0], ["Bookshop", "to come", 20], ["Amorino Gelato", "to come", 0]]);
+    assert.equal(asked.raw.includes("scores"), false); // her score never goes to Codex
+    await inChat.getByRole("button", { name: "✓ Approve" }).click();
+    await inChat.locator(".status", { hasText: "You approved · waiting for Ana" }).waitFor();
+    await host.keyboard.press("Escape");
+    assert.equal(await nightStop(host, "Amorino Gelato").locator(".stop__time").textContent(), "10:30 PM"); // not yet
+
+    await guest.click("#chatPeek");
+    await guest.locator("#thread .msg--ai .entry", { hasText: "Amorino Gelato" }).getByRole("button", { name: "✓ Approve" }).click();
+    await guest.keyboard.press("Escape");
+    await nightStop(guest, "Amorino Gelato").locator(".stop__time", { hasText: "10:50 PM" }).waitFor();
+  } finally {
+    codex.reply = () => null;
+  }
+});
+
+test("the night: scores stay private until the end; the finale shows both; Start over clears it for both", async () => {
+  await wake(host);
+  await nightStop(host, "Bookshop").getByRole("button", { name: "✓ Done" }).click();
+  await nightStop(host, "Bookshop").locator(".rate__btn").nth(3).click();
+  await nightStop(host, "Bookshop").locator(".rate__btn.is-on").nth(3).waitFor();
+  await nightStop(host, "Trattoria").locator(".rate__btn").nth(2).click();
+  await nightStop(host, "Trattoria").locator(".rate__btn.is-on").nth(2).waitFor();
+  await wake(guest);
+  await nightStop(guest, "Bookshop").locator(".rate__btn").nth(4).click();
+  await nightStop(guest, "Bookshop").locator(".rate__btn.is-on").nth(4).waitFor();
+
+  // What the Worker sends him before the end: his own scores, and only which stops she scored.
+  const view = await host.evaluate(async () => {
+    const id = new URLSearchParams(location.hash.slice(1)).get("p");
+    const token = localStorage.getItem(`dnp:${id}:session`);
+    return (await fetch(`http://localhost:8787/api/plans/${id}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+  });
+  assert.deepEqual(Object.keys(view.plan.night.scores), ["host"]);
+  assert.equal(view.plan.night.othersRated.length, 2);
+
+  await nightStop(guest, "Amorino Gelato").getByRole("button", { name: "⏭ Skip" }).click();
+  await nightStop(guest, "Amorino Gelato").locator(".stop__by", { hasText: "⏭ skipped · Ana" }).waitFor();
+  await nightStop(guest, "Amorino Gelato").getByRole("button", { name: "Undo" }).click(); // a slip of the thumb
+  await nightStop(guest, "Amorino Gelato").locator(".stop__foot").waitFor(); // the current stop again, with its taps
+  await nightStop(guest, "Amorino Gelato").getByRole("button", { name: "⏭ Skip" }).click();
+  await nightStop(guest, "Amorino Gelato").locator(".stop__by", { hasText: "⏭ skipped · Ana" }).waitFor();
+  await wake(host);
+  await host.locator("#endNight").waitFor();
+  await host.click("#endNight");
+  await host.locator("#finale").waitFor();
+  assert.equal(await host.textContent("#journeyStep"), "Tonight · the finale");
+  assert.equal(await host.textContent("#winnerLabel"), "The Product");
+  assert.equal(await host.textContent("#champ"), "Bookshop");
+  assert.equal(await host.textContent("#champSub"), "You 80% · Ana 100%, the best of the night.");
+  assert.equal(await host.textContent("#board"), "BookshopYou 80% · Ana 100%TrattoriaYou 60% · Ana 100%");
+  assert.equal(await host.locator("#nightStops button").count(), 0); // no taps after the end
+  assert.equal(await host.locator("#finale .credits").innerText(),
+    "PLANNED BY\nSam & Ana\n\nORGANISED BY\n✨ Catalyst\n\nDESIGNED & BUILT BY\nSiddharth Gupta\nPortfolio · GitHub");
+  const credit = await host.locator("#finale .credits a").evaluateAll((as) => as.map((a) => [a.textContent, a.href, a.rel]));
+  assert.deepEqual(credit, [
+    ["Portfolio", "https://siddharth8232.github.io/html-portfolio/", "noopener noreferrer"],
+    ["GitHub", "https://github.com/siddharth8232/date-night-planner", "noopener noreferrer"],
+  ]);
+  assert.equal(await host.isHidden("#foot"), true); // the credits sign the finale, so the footer stays away
+  await host.reload(); // and the same when the finale is reopened
+  await host.locator("#finale").waitFor();
+  assert.equal(await host.isHidden("#foot"), true);
+  await wake(guest);
+  await guest.locator("#finale").waitFor();
+  assert.equal(await guest.textContent("#board"), "BookshopYou 100% · Sam 80%TrattoriaYou 100% · Sam 60%");
+
+  host.once("dialog", (d) => d.accept());
+  await host.click("#restart");
+  await host.locator("#plan").waitFor();
+  assert.equal(await host.textContent("#startNight"), "Start the reaction ▶");
+  await wake(guest);
+  await guest.locator("#plan").waitFor();
 });
 
 test("catalyst: refreshes run one at a time and rotate; a refused refresh hides Catalyst", async () => {
