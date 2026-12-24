@@ -1,0 +1,6 @@
+# Copy to .dev.vars (git-ignored) for `wrangler dev`. Test values only: never use these when deployed.
+OWNER_KEY=dev-owner-key-change-me-0123456789abcdef
+SESSION_SECRET=dev-session-secret-change-me-0123456789abcdef
+# Turnstile's documented always-pass test secret. Local only.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+ALLOWED_ORIGIN=http://localhost:8000

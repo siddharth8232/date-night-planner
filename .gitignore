@@ -1,0 +1,7 @@
+.DS_Store
+.obsidian/
+.dev.vars
+auth.json
+.wrangler/
+node_modules/
+*.log

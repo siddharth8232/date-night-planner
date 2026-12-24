@@ -1,0 +1,39 @@
+name = "date-night"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Workers Logs: our own log lines (spec §6 step 1). Cloudflare's invocation log also shows the request
+# URL, which includes the plan ID; only the account owner can see it.
+[observability]
+enabled = true
+
+# Secrets (set with `wrangler secret put`, never here): OWNER_KEY, SESSION_SECRET, TURNSTILE_SECRET.
+# Local values come from .dev.vars, which overrides these vars too.
+[vars]
+ALLOWED_ORIGIN = "https://siddharth8232.github.io"
+BLOCKED_IPS = ""
+# Catalyst (spec §8). Web search stays off until spike S1 shows Codex allows it; until then new places
+# are tagged "check this place". The Codex login itself lives in KeeperDO, loaded by scripts/seed-codex.sh.
+CODEX_MODEL = "gpt-5.5"
+CODEX_WEB_SEARCH = "off"
+
+[[durable_objects.bindings]]
+name = "PLAN"
+class_name = "PlanDO"
+
+[[durable_objects.bindings]]
+name = "RATE"
+class_name = "RateDO"
+
+[[durable_objects.bindings]]
+name = "KEEPER"
+class_name = "KeeperDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PlanDO", "RateDO"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["KeeperDO"]
