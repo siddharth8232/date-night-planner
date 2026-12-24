@@ -5,6 +5,18 @@ tags: [changelog, roadmap]
 
 Newest first.
 
+## 2026-12-24: Live on GitHub Pages, Catalyst answering
+- **Page:** https://siddharth8232.github.io/date-night-planner/, from `siddharth8232/date-night-planner`
+  `main`. It is one commit with no parent and a neutral author, so no other account is named (D22's scan).
+- **Worker:** redeployed with Plan 4 (migration v2, KeeperDO); live checks 36/36. The owner key was
+  replaced, and the page no longer stores it (D22).
+- **Codex login:** loaded with `seed-codex.sh`, the local copy deleted; spike S3 (a refresh from the
+  Worker) passed.
+- **Spike S1:** `gpt-5.5`, `gpt-6.2` and `gpt-5.6-terra` are refused for a ChatGPT login;
+  `gpt-6.2-sol` answers (5 ms CPU of the free plan's 10, 3.7 s in all). Web search works (3 ms CPU,
+  6.5 s), so it's on; its markdown citations are taken out of replies. Codex errors now record OpenAI's
+  short reason in `lastError`.
+
 ## 2026-12-24: Plan 4 built (Catalyst)
 - Catalyst in the chat sheet: the ✨ button and `@Catalyst`, two chips (Suggest a plan, Tidy my plan),
   Pause for an hour, proposal cards that need both of you, and Ask in ChatGPT when it's unavailable.
@@ -98,7 +110,7 @@ Newest first.
 - [x] Redesign spec (the trattoria look, the words, the chat sheet)
 - [x] Plan 3: the redesign, people chat, the messages endpoint (with `clientId`), theme removal
 - [x] Plan 4: Catalyst, built and tested locally
-- [ ] Load the Codex login on the live Worker; spikes S1 and S3 (Plan 4 Task 5)
+- [x] Load the Codex login on the live Worker; spikes S1 and S3 (Plan 4 Task 5)
 - [ ] Plan 5: On my way, route and calendar links, README, two-phone walkthrough
 - [x] Plan 2: the page, built and tested locally
-- [ ] Create the `siddharth8232/date-night-planner` repo, push, and turn on Pages (Plan 2 Task 7)
+- [x] Create the `siddharth8232/date-night-planner` repo, push, and turn on Pages (Plan 2 Task 7)

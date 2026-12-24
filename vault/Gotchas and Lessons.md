@@ -44,3 +44,9 @@ Known before any code; they come from other projects and platform rules.
   refreshes inside `ctx.blockConcurrencyWhile` and reads the login again inside it.
 - **A Durable Object alarm that throws is retried.** `PlanDO.alarm()` and `KeeperDO.token()` catch Codex
   and refresh failures and record them in `lastError`, so an outage can't turn into a retry loop.
+- **A ChatGPT login refuses most Codex model names with a 400.** "The '<model>' model is not supported
+  when using Codex with a ChatGPT account." On 2026-12-24 `gpt-6.2-sol` and `gpt-6-astra` worked;
+  `gpt-5.5`, `gpt-6.2` and `gpt-5.6-terra` didn't. `lastError` now shows the reason.
+- **A Durable Object keeps the old code for a while after a deploy.** A check 10 s after deploying ran
+  the previous version; wait about a minute before testing a change that runs in a DO.
+- **Cloudflare's bot check refuses Python's default user agent** (`error code: 1010`): send one, as curl does.

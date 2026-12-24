@@ -118,6 +118,11 @@ test("a good reply becomes checked propose actions", () => {
   assert.equal(r.proposals[0].data.rate, false);
 });
 
+test("web search's markdown source links are taken out of the reply", () => {
+  const raw = JSON.stringify({ speak: true, reply: "Gelateria Gentile is open late. ([toast.app](https://toast.app/r/x?utm_source=openai)) See [the menu](https://example.com/m).", proposals: [] });
+  assert.equal(parseReply(raw, plan()).reply, "Gelateria Gentile is open late. See the menu.");
+});
+
 test("a reply in a ```json fence is read; speak:false may have an empty reply", () => {
   assert.deepEqual(parseReply('```json\n{"speak": false, "reply": "", "proposals": []}\n```', plan()), { speak: false, reply: "", proposals: [] });
 });

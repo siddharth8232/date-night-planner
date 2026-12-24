@@ -15,8 +15,8 @@ ALLOWED_ORIGIN = "https://siddharth8232.github.io"
 BLOCKED_IPS = ""
 # Catalyst (spec §8). Web search stays off until spike S1 shows Codex allows it; until then new places
 # are tagged "check this place". The Codex login itself lives in KeeperDO, loaded by scripts/seed-codex.sh.
-CODEX_MODEL = "gpt-5.5"
-CODEX_WEB_SEARCH = "off"
+CODEX_MODEL = "gpt-6.2-sol"
+CODEX_WEB_SEARCH = "on"
 
 [[durable_objects.bindings]]
 name = "PLAN"

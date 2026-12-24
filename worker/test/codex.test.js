@@ -33,12 +33,12 @@ test("askCodex sends the proven request shape, and web search only when it's on"
     seen = { url, init, body: JSON.parse(init.body) };
     return new Response(sse([delta("ok"), { type: "response.completed" }]), { status: 200 });
   };
-  const cfg = { url: "https://codex.example/r", model: "gpt-5.5", webSearch: false };
+  const cfg = { url: "https://codex.example/r", model: "gpt-6.2-sol", webSearch: false };
   assert.equal(await askCodex({ access_token: "AT", account_id: "acc" }, cfg, "be kind", "{}"), "ok");
   assert.equal(seen.url, "https://codex.example/r");
   assert.equal(seen.init.headers.Authorization, "Bearer AT");
   assert.equal(seen.init.headers["chatgpt-account-id"], "acc");
-  assert.deepEqual(seen.body, { model: "gpt-5.5", stream: true, store: false, instructions: "be kind", input: [{ role: "user", content: [{ type: "input_text", text: "{}" }] }] });
+  assert.deepEqual(seen.body, { model: "gpt-6.2-sol", stream: true, store: false, instructions: "be kind", input: [{ role: "user", content: [{ type: "input_text", text: "{}" }] }] });
   await askCodex({ access_token: "AT", account_id: "acc" }, { ...cfg, webSearch: true }, "i", "{}");
   assert.deepEqual(seen.body.tools, [{ type: "web_search" }]);
 });
@@ -46,6 +46,18 @@ test("askCodex sends the proven request shape, and web search only when it's on"
 test("askCodex throws on an HTTP error", async () => {
   globalThis.fetch = async () => new Response("nope", { status: 401 });
   await assert.rejects(askCodex({ access_token: "AT", account_id: "a" }, { url: "https://x/", model: "m" }, "i", "{}"), /codex 401/);
+});
+
+test("a Codex error keeps OpenAI's short reason, never anything token-like", async () => {
+  const fail = (body) => {
+    globalThis.fetch = async () => new Response(body, { status: 400 });
+    return askCodex({ access_token: "AT", account_id: "a" }, { url: "https://x/", model: "m" }, "i", "{}").catch((e) => e.message);
+  };
+  assert.equal(await fail(`{"detail":"The 'gpt-9' model is not supported when using Codex with a ChatGPT account."}`),
+    "codex 400 The 'gpt-9' model is not supported when using Codex with a ChatGPT account.");
+  assert.equal(await fail('{"error":{"message":"Unsupported parameter: store","type":"invalid_request_error"}}'), "codex 400 Unsupported parameter: store");
+  assert.equal(await fail('{"detail":"bad token eyJhbGciOiJIUzI1NiJ9abcdefghij"}'), "codex 400");
+  assert.equal(await fail("<html>nope</html>"), "codex 400");
 });
 
 test("claims and expiresAt read the JWT; a broken token reads as expired", () => {
@@ -98,7 +110,7 @@ test("a 200 that isn't JSON fails as 'refresh: not json', whatever the body held
 
 test("locally Catalyst only talks to the fake Codex; deployed, only to OpenAI", () => {
   assert.deepEqual(codexConfig({ ALLOWED_ORIGIN: "http://localhost:8000" }),
-    { url: "http://127.0.0.1:8788/codex", authUrl: "http://127.0.0.1:8788/token", model: "gpt-5.5", webSearch: false });
+    { url: "http://127.0.0.1:8788/codex", authUrl: "http://127.0.0.1:8788/token", model: "gpt-6.2-sol", webSearch: false });
   const live = codexConfig({ ALLOWED_ORIGIN: "https://siddharth8232.github.io", CODEX_WEB_SEARCH: "on", CODEX_MODEL: "m2" });
   assert.deepEqual(live, { url: URLS.codex, authUrl: URLS.auth, model: "m2", webSearch: true });
   assert.equal(codexConfig({ ALLOWED_ORIGIN: "https://localhost.evil.example" }).url, URLS.codex);

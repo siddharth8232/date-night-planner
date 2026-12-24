@@ -15,7 +15,10 @@ python3 -m http.server 8000     # open http://localhost:8000
 - **Secrets set:** `OWNER_KEY` (a copy in `~/.dnp-owner-key`, mode 600), `SESSION_SECRET`,
   `TURNSTILE_SECRET`.
 - **Turnstile site key** (public): `0x4AAAAAAG_L-2qUtTGGq2ic`, widget for `siddharth8232.github.io`;
-  it goes into `js/config.js` at go-live.
+  in `js/config.js`.
+- **Page:** https://siddharth8232.github.io/date-night-planner/ (repo `siddharth8232/date-night-planner`).
+  To publish again: `git commit-tree 'v2^{tree}' -p publish` under the neutral author, then push it as `main`.
+- **Catalyst:** `gpt-6.2-sol`, web search on (`worker/wrangler.toml`); the browser tests run with it off.
 - **Live checks:** `MODE=live BASE=https://date-night.date-night-worker.workers.dev
   ORIGIN=https://siddharth8232.github.io OWNER="$(cat ~/.dnp-owner-key)" bash worker/test/attack.sh`.
   The first run gave 26 of 27; only the flood failed, and it's now local-only, so a live run has 27 (one more since: a preflight from a foreign Origin).

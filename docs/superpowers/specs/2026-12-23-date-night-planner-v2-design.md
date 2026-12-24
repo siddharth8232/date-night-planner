@@ -382,7 +382,9 @@ which are written in `js/config.js`, may use simple markup as in v1.
 - Body: `{model: CODEX_MODEL, stream: true, store: false, instructions, input}`. The stream is read
   until `response.completed`. The shape is the one already proven in the owner's other Codex
   integration. Requests without `store:false` or `instructions` get a `400`.
-- `CODEX_MODEL` defaults to `gpt-5.5`. Spike S1 confirms it.
+- `CODEX_MODEL` is `gpt-6.2-sol`. Spike S1 (2026-12-24) found `gpt-5.5`, `gpt-6.2` and `gpt-5.6-terra`
+  refused for a ChatGPT-account login ("not supported when using Codex with a ChatGPT account"); `gpt-6.2-sol`
+  and `gpt-6-astra` answer. Web search is on: an answer took 3 ms CPU, 6.5 s in all.
 
 **Instructions**
 

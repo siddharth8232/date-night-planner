@@ -102,7 +102,13 @@ export function parseReply(raw, plan) {
   if (!j || typeof j !== "object" || typeof j.speak !== "boolean") return null;
   let reply;
   try {
-    reply = v.text(j.reply, "reply", 1000, { newlines: true });
+    // Web search adds markdown links, "([site](url))" citations among them, though the instructions ask for
+    // plain text: citations go, other links keep their words.
+    const link = "\\[([^\\]\\n]{0,200})\\]\\(https?:\\/\\/[^)\\s]{0,2000}\\)";
+    const plain = typeof j.reply === "string"
+      ? j.reply.replace(new RegExp(` ?\\(${link}\\)`, "g"), "").replace(new RegExp(link, "g"), "$1")
+      : j.reply;
+    reply = v.text(plain, "reply", 1000, { newlines: true });
   } catch {
     return null;
   }

@@ -17,7 +17,7 @@ export function codexConfig(env) {
   return {
     url: local ? `${FAKE}/codex` : URLS.codex,
     authUrl: local ? `${FAKE}/token` : URLS.auth,
-    model: env.CODEX_MODEL || "gpt-5.5",
+    model: env.CODEX_MODEL || "gpt-6.2-sol",
     webSearch: env.CODEX_WEB_SEARCH === "on",
   };
 }
@@ -56,8 +56,16 @@ export async function askCodex(login, cfg, instructions, input) {
       ...(cfg.webSearch ? { tools: [{ type: "web_search" }] } : {}),
     }),
   });
-  if (!res.ok || !res.body) throw new Error(`codex ${res.status}`);
+  if (!res.ok || !res.body) throw new Error(`codex ${res.status}${await reason(res)}`);
   return readStream(res.body);
+}
+
+// OpenAI's reason for a refused call (its "detail" or error "message"), so lastError says why. Only a short,
+// plain sentence is kept: never anything token-like, never other body text.
+async function reason(res) {
+  const raw = (await res.text().catch(() => "")).slice(0, 4000);
+  const said = raw.match(/"(?:detail|message)"\s*:\s*"([^"\\]{1,160})"/)?.[1].replace(/[^\w .,:'()-]/g, "") || "";
+  return said && !/[\w-]{24,}/.test(said) ? ` ${said}` : "";
 }
 
 // The text of a Responses stream: its output_text deltas, until response.completed. A failed stream,
